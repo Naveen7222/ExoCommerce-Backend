@@ -30,3 +30,5 @@ eureka:
 jwt:
   secret: ${JWT_SECRET}
   expiration: 3600000
+  refresh:
+    expiration: 604800000  # 7 days in milliseconds

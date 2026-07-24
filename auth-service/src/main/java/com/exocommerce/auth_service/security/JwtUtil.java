@@ -14,7 +14,7 @@ public class JwtUtil {
 
     @Value("${jwt.secret}")
     private String secret;
-    private final long EXPIRATION = 1000 * 60 * 60 * 24; // 24 hours
+    private final long EXPIRATION = 1000 * 60 * 60; // 1 hour
 
     private Key getSignKey() {
         if (secret == null || secret.isBlank()) {
@@ -43,6 +43,11 @@ public class JwtUtil {
     // READ EMAIL FROM TOKEN
     public String extractEmail(String token) {
         return extractClaim(token, Claims::getSubject);
+    }
+
+    // READ USER ID FROM TOKEN
+    public Long extractUserId(String token) {
+        return extractClaim(token, claims -> claims.get("id", Long.class));
     }
 
     // READ ROLE FROM TOKEN

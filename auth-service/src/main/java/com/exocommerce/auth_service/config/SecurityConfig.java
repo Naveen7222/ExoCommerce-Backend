@@ -29,6 +29,8 @@ public class SecurityConfig {
                 .requestMatchers(
                         "/auth/register",
                         "/auth/login",
+                        "/auth/login/v2",
+                        "/auth/refresh",
                         "/auth/health"
                 ).permitAll()
                 .anyRequest().authenticated()
