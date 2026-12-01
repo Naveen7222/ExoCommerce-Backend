@@ -10,10 +10,12 @@ import com.exocommerce.cart_service.exception.ValidationException;
 import com.exocommerce.cart_service.repository.CartItemRepository;
 import com.exocommerce.cart_service.repository.CartRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CartServiceImpl implements CartService {
@@ -45,8 +47,6 @@ public class CartServiceImpl implements CartService {
             throw new ValidationException("Product is not available in the required quantity");
         }
 
-
-
         Cart cart = cartRepository.findByUserId(userId)
                 .orElseGet(() ->
                         cartRepository.save(
@@ -65,6 +65,12 @@ public class CartServiceImpl implements CartService {
                 );
 
         item.setQuantity(item.getQuantity() + quantity);
+
+        // Always refresh snapshot when adding/re-adding to cart
+        item.setSnapshotPrice(product.getPrice());
+        item.setSnapshotName(product.getName());
+        item.setSnapshotImage(product.getImageBase64());
+
         cartItemRepository.save(item);
     }
 
@@ -78,29 +84,47 @@ public class CartServiceImpl implements CartService {
                 .stream()
                 .map(item -> {
 
-                    ProductCartDto product;
+                    // Try to get live price from product-service
+                    // Fall back to snapshot if product-service is down
+                    String name = item.getSnapshotName();
+                    Double price = item.getSnapshotPrice();
+                    String image = item.getSnapshotImage();
+                    boolean priceChanged = false;
+
                     try {
-                        product = productServiceClient.getCartDetailsById(item.getProductId());
+                        ProductCartDto liveProduct = productServiceClient.getCartDetailsById(item.getProductId());
+                        name = liveProduct.getName();
+                        image = liveProduct.getImageBase64();
+
+                        // Check if price changed since item was added
+                        if (item.getSnapshotPrice() != null
+                                && liveProduct.getPrice() != null
+                                && !item.getSnapshotPrice().equals(liveProduct.getPrice())) {
+                            priceChanged = true;
+                        }
+
+                        // Always display live price when product-service is up
+                        price = liveProduct.getPrice();
+
                     } catch (Exception ex) {
-                        throw new ValidationException(
-                                "Unable to fetch product details for productId: " + item.getProductId()
-                        );
+                        log.warn("Product service unavailable for productId: {}. Using snapshot data.", item.getProductId());
+                        // snapshot values already set above — just continue
                     }
 
-                    double total = product.getPrice() * item.getQuantity();
+                    double total = (price != null ? price : 0.0) * item.getQuantity();
 
                     return CartItemResponse.builder()
                             .productId(item.getProductId())
-                            .name(product.getName())
-                            .price(product.getPrice())
-                            .imageBase64(product.getImageBase64())
+                            .name(name)
+                            .price(price)
+                            .imageBase64(image)
                             .quantity(item.getQuantity())
                             .total(total)
+                            .priceChanged(priceChanged)
                             .build();
                 })
                 .toList();
     }
-
 
     @Override
     public void removeItem(Long userId, Long productId) {
@@ -116,7 +140,6 @@ public class CartServiceImpl implements CartService {
 
         cartItemRepository.delete(item);
     }
-
 
     @Override
     public void updateQuantity(Long userId, Long productId, int quantity) {
@@ -137,7 +160,6 @@ public class CartServiceImpl implements CartService {
             throw new ValidationException("Product is not available in the required quantity");
         }
 
-
         Cart cart = cartRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cart not found"));
 
@@ -153,12 +175,17 @@ public class CartServiceImpl implements CartService {
             return;
         }
 
-
         CartItem item = cartItemRepository
                 .findByCartIdAndProductId(cart.getId(), productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Item not found"));
 
         item.setQuantity(quantity);
+
+        // Refresh snapshot price on quantity update too
+        item.setSnapshotPrice(product.getPrice());
+        item.setSnapshotName(product.getName());
+        item.setSnapshotImage(product.getImageBase64());
+
         cartItemRepository.save(item);
     }
 }

@@ -2,6 +2,7 @@ package com.exocommerce.cart_service.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+
 @Entity
 @Table(
         name = "cart_item",
@@ -29,4 +30,15 @@ public class CartItem {
 
     @Column(nullable = false)
     private int quantity;
+
+    // Snapshot fields — saved when item is first added to cart
+    // Used as fallback when product-service is down
+    @Column(name = "snapshot_price")
+    private Double snapshotPrice;
+
+    @Column(name = "snapshot_name")
+    private String snapshotName;
+
+    @Column(name = "snapshot_image", columnDefinition = "TEXT")
+    private String snapshotImage;
 }
