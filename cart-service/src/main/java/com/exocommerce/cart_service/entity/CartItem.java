@@ -39,6 +39,6 @@ public class CartItem {
     @Column(name = "snapshot_name")
     private String snapshotName;
 
-    @Column(name = "snapshot_image", columnDefinition = "TEXT")
+    @Column(name = "snapshot_image", columnDefinition = "LONGTEXT")
     private String snapshotImage;
 }
